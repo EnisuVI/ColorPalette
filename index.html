@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PALETTE // Extracteur de couleurs</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg:       #f5f0eb;
+  --bg2:      #ede8e2;
+  --bg3:      #e4ddd6;
+  --surface:  #ffffff;
+  --border:   rgba(0,0,0,0.08);
+  --border-s: rgba(0,0,0,0.14);
+  --text:     #1a1714;
+  --muted:    #8a8178;
+  --dim:      #bbb3aa;
+  --accent:   #c96a3a;
+  --accent-l: rgba(201,106,58,0.12);
+  --font-s:   'DM Sans', sans-serif;
+  --font-m:   'DM Mono', monospace;
+  --radius:   12px;
+  --radius-s: 8px;
+}
+html { font-size: 16px; }
+body { background: var(--bg); color: var(--text); font-family: var(--font-s); min-height: 100vh; -webkit-font-smoothing: antialiased; }
+
+@keyframes fadeIn   { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+@keyframes popIn    { from{opacity:0;transform:scale(.92)} to{opacity:1;transform:scale(1)} }
+@keyframes shimmer  { from{background-position:200% 0} to{background-position:-200% 0} }
+@keyframes spin     { to{transform:rotate(360deg)} }
+
+/* Layout */
+.wrap { max-width: 860px; margin: 0 auto; padding: 3rem 2rem 5rem; }
+
+/* Header */
+.header { text-align: center; margin-bottom: 3rem; animation: fadeIn .5s ease both; }
+.header-tag {
+  display: inline-flex; align-items: center; gap: .4rem;
+  font-family: var(--font-m); font-size: .65rem; letter-spacing: .12em;
+  text-transform: uppercase; color: var(--accent);
+  background: var(--accent-l); border-radius: 99px;
+  padding: .3rem .9rem; margin-bottom: 1.25rem;
+}
+.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+h1 { font-size: clamp(2.2rem, 5vw, 3.2rem); font-weight: 600; letter-spacing: -.03em; line-height: 1.05; color: var(--text); margin-bottom: .7rem; }
+h1 em { font-style: normal; color: var(--accent); }
+.subtitle { font-size: .9rem; color: var(--muted); max-width: 420px; margin: 0 auto; line-height: 1.7; }
+
+/* Drop zone */
+.drop-zone {
+  border: 2px dashed var(--border-s);
+  border-radius: var(--radius);
+  padding: 3.5rem 2rem;
+  text-align: center;
+  cursor: pointer;
+  background: var(--surface);
+  position: relative;
+  transition: border-color .2s, background .2s, transform .15s;
+  animation: fadeIn .5s .1s ease both;
+  animation-fill-mode: both;
+}
+.drop-zone:hover, .drop-zone.over { border-color: var(--accent); background: var(--accent-l); transform: scale(1.005); }
+.drop-zone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+.drop-visual { width: 64px; height: 64px; border-radius: 50%; background: var(--bg2); display: flex; align-items: center; justify-content: center; margin: 0 auto 1rem; font-size: 1.6rem; transition: background .2s; }
+.drop-zone:hover .drop-visual, .drop-zone.over .drop-visual { background: var(--accent-l); }
+.drop-title { font-size: 1rem; font-weight: 600; color: var(--text); margin-bottom: .3rem; }
+.drop-sub { font-size: .8rem; color: var(--muted); }
+.drop-formats { display: flex; gap: .4rem; justify-content: center; flex-wrap: wrap; margin-top: 1rem; }
+.fmt-chip { font-family: var(--font-m); font-size: .62rem; color: var(--muted); background: var(--bg2); border-radius: 4px; padding: .2rem .55rem; }
+
+/* Result */
+#result { display: none; animation: fadeIn .4s ease both; }
+#result.show { display: block; }
+
+/* Image preview */
+.img-section { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem; align-items: start; }
+@media(max-width:600px){ .img-section { grid-template-columns: 1fr; } }
+
+.img-card { background: var(--surface); border-radius: var(--radius); overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.img-preview { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; }
+.img-meta { padding: .75rem 1rem; border-top: 1px solid var(--border); }
+.img-name { font-size: .78rem; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.img-info { font-family: var(--font-m); font-size: .65rem; color: var(--muted); margin-top: .2rem; }
+
+/* Controls card */
+.ctrl-card { background: var(--surface); border-radius: var(--radius); padding: 1.25rem 1.4rem; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.ctrl-title { font-size: .7rem; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin-bottom: 1rem; }
+.ctrl-row { display: flex; align-items: center; gap: .75rem; margin-bottom: .9rem; }
+.ctrl-row:last-child { margin-bottom: 0; }
+.ctrl-lbl { font-size: .78rem; color: var(--muted); min-width: 90px; }
+
+input[type=range] {
+  flex: 1; -webkit-appearance: none; height: 4px;
+  background: linear-gradient(to right, var(--accent) 0%, var(--accent) var(--pct,50%), var(--border-s) var(--pct,50%), var(--border-s) 100%);
+  border-radius: 4px; outline: none; cursor: pointer;
+}
+input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:16px; height:16px; border-radius:50%; background:var(--surface); border:2px solid var(--accent); cursor:pointer; box-shadow:0 1px 4px rgba(0,0,0,.2); }
+.range-val { font-family: var(--font-m); font-size: .75rem; font-weight: 500; color: var(--accent); min-width: 28px; text-align: right; }
+
+/* Palette section */
+.palette-section { margin-top: 1.5rem; }
+.palette-header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 1rem; }
+.palette-title { font-size: 1.1rem; font-weight: 600; letter-spacing: -.01em; }
+.palette-count { font-family: var(--font-m); font-size: .7rem; color: var(--muted); }
+
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: .75rem; }
+.swatch {
+  border-radius: var(--radius-s); overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0,0,0,.08);
+  cursor: pointer; transition: transform .15s, box-shadow .15s;
+  animation: popIn .3s ease both;
+}
+.swatch:hover { transform: translateY(-3px); box-shadow: 0 6px 20px rgba(0,0,0,.12); }
+.swatch-color { height: 90px; width: 100%; display: block; }
+.swatch-info { background: var(--surface); padding: .55rem .7rem; }
+.swatch-hex { font-family: var(--font-m); font-size: .72rem; font-weight: 500; color: var(--text); display: block; margin-bottom: .15rem; }
+.swatch-rgb { font-family: var(--font-m); font-size: .6rem; color: var(--muted); display: block; }
+.swatch-pct { font-family: var(--font-m); font-size: .6rem; color: var(--dim); display: block; margin-top:.1rem; }
+
+/* Copy toast */
+.toast {
+  position: fixed; bottom: 2rem; left: 50%; transform: translateX(-50%) translateY(20px);
+  background: var(--text); color: var(--bg); font-family: var(--font-m);
+  font-size: .75rem; padding: .55rem 1.2rem; border-radius: 99px;
+  opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s;
+  white-space: nowrap;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* Color bar */
+.color-bar { display: flex; height: 10px; border-radius: 99px; overflow: hidden; margin-bottom: 1.5rem; gap: 1px; }
+.color-bar-seg { flex: 1; transition: flex .3s; }
+
+/* Reset btn */
+.reset-row { display: flex; justify-content: center; margin-top: 2rem; }
+.btn-reset {
+  font-family: var(--font-s); font-size: .8rem; font-weight: 500; color: var(--muted);
+  background: none; border: 1px solid var(--border-s); border-radius: 99px;
+  padding: .45rem 1.25rem; cursor: pointer; transition: color .15s, border-color .15s;
+}
+.btn-reset:hover { color: var(--accent); border-color: var(--accent); }
+
+/* Loading skeleton */
+.skeleton-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px,1fr)); gap: .75rem; margin-top: 1.5rem; }
+.skeleton {
+  border-radius: var(--radius-s); height: 130px;
+  background: linear-gradient(90deg, var(--bg2) 25%, var(--bg3) 50%, var(--bg2) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease infinite;
+}
+
+canvas { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="header">
+    <div class="header-tag"><span class="dot"></span>Extracteur de palette</div>
+    <h1>Vos images,<br>leurs <em>couleurs</em></h1>
+    <p class="subtitle">Déposez une image pour en extraire automatiquement les couleurs dominantes. Cliquez sur une couleur pour copier son code.</p>
+  </div>
+
+  <div class="drop-zone" id="drop">
+    <input type="file" id="fileInput" accept="image/*">
+    <div class="drop-visual">🎨</div>
+    <div class="drop-title">Déposer une image ici</div>
+    <div class="drop-sub">ou cliquer pour parcourir</div>
+    <div class="drop-formats">
+      <span class="fmt-chip">JPG</span>
+      <span class="fmt-chip">PNG</span>
+      <span class="fmt-chip">WebP</span>
+      <span class="fmt-chip">GIF</span>
+      <span class="fmt-chip">BMP</span>
+    </div>
+  </div>
+
+  <div id="result">
+
+    <div class="img-section">
+      <div class="img-card">
+        <img id="imgPreview" class="img-preview" src="" alt="Aperçu">
+        <div class="img-meta">
+          <div class="img-name" id="imgName">—</div>
+          <div class="img-info" id="imgInfo">—</div>
+        </div>
+      </div>
+
+      <div class="ctrl-card">
+        <div class="ctrl-title">Paramètres</div>
+        <div class="ctrl-row">
+          <span class="ctrl-lbl">Couleurs</span>
+          <input type="range" id="countSlider" min="4" max="20" value="8" oninput="onCount(this)">
+          <span class="range-val" id="countVal">8</span>
+        </div>
+        <div class="ctrl-row" style="align-items:flex-start;flex-direction:column;gap:.5rem">
+          <span class="ctrl-lbl" style="min-width:unset">Barre de proportion</span>
+          <div class="color-bar" id="colorBar"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="palette-section">
+      <div class="palette-header">
+        <div class="palette-title">Palette extraite</div>
+        <div class="palette-count" id="paletteCount"></div>
+      </div>
+      <div class="swatches" id="swatches"></div>
+    </div>
+
+    <div class="reset-row">
+      <button class="btn-reset" onclick="reset()">← Nouvelle image</button>
+    </div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+<canvas id="canvas"></canvas>
+
+<script>
+const drop      = document.getElementById('drop')
+const fileInput = document.getElementById('fileInput')
+const result    = document.getElementById('result')
+const imgPrev   = document.getElementById('imgPreview')
+const imgName   = document.getElementById('imgName')
+const imgInfo   = document.getElementById('imgInfo')
+const swatches  = document.getElementById('swatches')
+const countSlider = document.getElementById('countSlider')
+const countVal  = document.getElementById('countVal')
+const colorBar  = document.getElementById('colorBar')
+const palCount  = document.getElementById('paletteCount')
+const canvas    = document.getElementById('canvas')
+const toast     = document.getElementById('toast')
+
+let currentPixels = null
+let currentFile   = null
+
+fileInput.addEventListener('change', e => handleFile(e.target.files[0]))
+drop.addEventListener('dragover',  e => { e.preventDefault(); drop.classList.add('over') })
+drop.addEventListener('dragleave', ()=> drop.classList.remove('over'))
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); handleFile(e.dataTransfer.files[0]) })
+
+function handleFile(f) {
+  if (!f || !f.type.startsWith('image/')) return
+  currentFile = f
+
+  const reader = new FileReader()
+  reader.onload = e => {
+    const img = new Image()
+    img.onload = () => {
+      // Sample canvas
+      const size = 120
+      canvas.width = size; canvas.height = size
+      const ctx = canvas.getContext('2d')
+      ctx.drawImage(img, 0, 0, size, size)
+      currentPixels = ctx.getImageData(0, 0, size, size).data
+
+      imgPrev.src = e.target.result
+      imgName.textContent = f.name
+      imgInfo.textContent = img.naturalWidth + ' × ' + img.naturalHeight + ' px · ' + fmtSize(f.size)
+
+      drop.style.display = 'none'
+      result.classList.add('show')
+      extractPalette()
+    }
+    img.src = e.target.result
+  }
+  reader.readAsDataURL(f)
+}
+
+function onCount(el) {
+  el.style.setProperty('--pct', ((el.value - 4) / 16 * 100) + '%')
+  countVal.textContent = el.value
+  if (currentPixels) extractPalette()
+}
+
+function extractPalette() {
+  const k = parseInt(countSlider.value)
+  const pixels = samplePixels(currentPixels, 2000)
+  const clusters = kMeans(pixels, k, 12)
+
+  // Sort by frequency desc
+  clusters.sort((a,b) => b.count - a.count)
+  const total = clusters.reduce((s,c) => s + c.count, 0)
+
+  renderSwatches(clusters, total)
+  renderBar(clusters, total)
+}
+
+function samplePixels(data, maxSamples) {
+  const pixels = []
+  const step = Math.max(1, Math.floor(data.length / 4 / maxSamples))
+  for (let i = 0; i < data.length; i += step * 4) {
+    const r = data[i], g = data[i+1], b = data[i+2], a = data[i+3]
+    if (a < 128) continue // skip transparent
+    pixels.push([r, g, b])
+  }
+  return pixels
+}
+
+function kMeans(pixels, k, iters) {
+  if (!pixels.length) return []
+  // Init centroids by spread sampling
+  let centroids = []
+  centroids.push(pixels[Math.floor(Math.random() * pixels.length)])
+  for (let i = 1; i < k; i++) {
+    const dists = pixels.map(p => Math.min(...centroids.map(c => dist2(p,c))))
+    const total = dists.reduce((a,b) => a+b, 0)
+    let r = Math.random() * total
+    for (let j = 0; j < pixels.length; j++) {
+      r -= dists[j]
+      if (r <= 0) { centroids.push(pixels[j]); break }
+    }
+    if (centroids.length <= i) centroids.push(pixels[pixels.length-1])
+  }
+
+  let assignments = new Array(pixels.length).fill(0)
+  for (let iter = 0; iter < iters; iter++) {
+    // Assign
+    let changed = false
+    for (let i = 0; i < pixels.length; i++) {
+      let best = 0, bestD = Infinity
+      for (let j = 0; j < k; j++) {
+        const d = dist2(pixels[i], centroids[j])
+        if (d < bestD) { bestD = d; best = j }
+      }
+      if (assignments[i] !== best) { assignments[i] = best; changed = true }
+    }
+    if (!changed) break
+    // Update centroids
+    const sums = Array.from({length:k}, () => [0,0,0,0])
+    for (let i = 0; i < pixels.length; i++) {
+      const c = assignments[i]
+      sums[c][0] += pixels[i][0]
+      sums[c][1] += pixels[i][1]
+      sums[c][2] += pixels[i][2]
+      sums[c][3]++
+    }
+    centroids = sums.map((s,j) => s[3] > 0 ? [s[0]/s[3], s[1]/s[3], s[2]/s[3]] : centroids[j])
+  }
+
+  // Build result
+  const counts = new Array(k).fill(0)
+  for (const a of assignments) counts[a]++
+  return centroids.map((c,i) => ({
+    r: Math.round(c[0]), g: Math.round(c[1]), b: Math.round(c[2]),
+    count: counts[i]
+  })).filter(c => c.count > 0)
+}
+
+function dist2(a, b) {
+  return (a[0]-b[0])**2 + (a[1]-b[1])**2 + (a[2]-b[2])**2
+}
+
+function renderSwatches(clusters, total) {
+  swatches.innerHTML = ''
+  palCount.textContent = clusters.length + ' couleurs'
+  clusters.forEach((c, i) => {
+    const hex = toHex(c.r, c.g, c.b)
+    const pct = ((c.count / total) * 100).toFixed(1)
+    const div = document.createElement('div')
+    div.className = 'swatch'
+    div.style.animationDelay = (i * 0.04) + 's'
+    div.innerHTML = `
+      <div class="swatch-color" style="background:${hex}"></div>
+      <div class="swatch-info">
+        <span class="swatch-hex">${hex}</span>
+        <span class="swatch-rgb">rgb(${c.r}, ${c.g}, ${c.b})</span>
+        <span class="swatch-pct">${pct}% de l'image</span>
+      </div>`
+    div.title = 'Cliquer pour copier ' + hex
+    div.addEventListener('click', () => copyHex(hex))
+    swatches.appendChild(div)
+  })
+}
+
+function renderBar(clusters, total) {
+  colorBar.innerHTML = ''
+  clusters.forEach(c => {
+    const seg = document.createElement('div')
+    seg.className = 'color-bar-seg'
+    seg.style.background = toHex(c.r, c.g, c.b)
+    seg.style.flex = c.count / total * clusters.length
+    colorBar.appendChild(seg)
+  })
+}
+
+function toHex(r, g, b) {
+  return '#' + [r,g,b].map(v => v.toString(16).padStart(2,'0')).join('')
+}
+
+function copyHex(hex) {
+  navigator.clipboard.writeText(hex).then(() => showToast('Copié ! ' + hex))
+}
+
+let toastTimer
+function showToast(msg) {
+  toast.textContent = msg
+  toast.classList.add('show')
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 2000)
+}
+
+function reset() {
+  currentPixels = null; currentFile = null
+  imgPrev.src = ''; swatches.innerHTML = ''; colorBar.innerHTML = ''
+  result.classList.remove('show')
+  drop.style.display = ''
+  fileInput.value = ''
+}
+
+function fmtSize(n) {
+  if (n < 1024) return n + ' o'
+  if (n < 1048576) return (n/1024).toFixed(1) + ' Ko'
+  return (n/1048576).toFixed(1) + ' Mo'
+}
+
+// Init slider
+countSlider.style.setProperty('--pct', '25%')
+</script>
+</body>
+</html>
